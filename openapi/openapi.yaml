@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
-  title: EnergyShark E2 API
-  version: 2.0.0
+  title: EnergyShark E3 API
+  version: 3.0.0
   description: |
     API HTTP pública del nodo de Talca (TAL). La interfaz la consume solo a través de API
     Gateway (`https://api.melchort.me`), que exige un JWT de Auth0 y agrega los headers CORS.
@@ -14,10 +14,13 @@ info:
     - RF05: `/message-log`
     - RF02 (E2): `/market/book`; motor comprador: `/market/bids`
     - RF06: `/experiments/span`
+    - RF01 (E3): `/feed/ticket`, por el gateway, y `/feed/stream` (SSE), directo por Nginx en
+      `https://melchort.me` y autenticado con el ticket
     - E0: `/history`
 
-    Los endpoints `/internal/*` (contrato entre connector y master) quedan fuera de este archivo:
-    están documentados en `backend/docs/ciclo-negociacion.md` y Nginx los bloquea.
+    Los endpoints `/internal/*` (contrato entre connector y master, y el webhook de alertas de New
+    Relic) quedan fuera de este archivo: están documentados en `backend/docs/ciclo-negociacion.md`
+    y `backend/docs/feed-tiempo-real.md`.
 
     Archivo generado con `backend/scripts/exportar_openapi.py`; no se edita a mano.
 paths:
@@ -687,6 +690,94 @@ paths:
                 $ref: '#/components/schemas/SpanExperiment'
         '401':
           description: Falta el token de Auth0 o no es válido (lo responde API Gateway)
+  /feed/ticket:
+    post:
+      tags:
+      - feed
+      summary: Ticket de un solo uso para abrir el feed en tiempo real (RF01 E3)
+      description: |-
+        Ticket para abrir el feed con EventSource, que no puede mandar el header Authorization.
+
+        Sirve una sola vez y vence en `FEED_TICKET_TTL_SECONDS` (30 s por defecto). Para
+        reconectarse, el panel pide otro ticket y manda el último `id` recibido en `lastEventId`.
+      operationId: create_feed_ticket_feed_ticket_post
+      responses:
+        '201':
+          description: Respuesta correcta
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedTicketOut'
+        '401':
+          description: Falta el token de Auth0 o no es válido (lo responde API Gateway)
+  /feed/stream:
+    get:
+      tags:
+      - feed
+      summary: Feed en tiempo real del panel por SSE (RF01 E3)
+      description: |-
+        Eventos del nodo en tiempo real: mercado, wallet, sagas y alertas.
+
+        Se autentica con `ticket` (de `POST /feed/ticket`) en la URL. Sin `lastEventId` parte con
+        los últimos eventos de cada fuente; con él, retoma justo después sin perder intermedios.
+      operationId: stream_feed_feed_stream_get
+      parameters:
+      - name: lastEventId
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          description: Último `id` recibido, al abrir un EventSource nuevo tras un corte
+          title: Lasteventid
+        description: Último `id` recibido, al abrir un EventSource nuevo tras un corte
+      - name: Last-Event-ID
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          description: Lo manda el navegador cuando EventSource se reconecta solo
+          title: Last-Event-Id
+        description: Lo manda el navegador cuando EventSource se reconecta solo
+      responses:
+        '200':
+          description: 'Stream SSE. Cada evento trae `id` (cursor para retomar), `event` (categoría: market,
+            wallet, saga, alert o cycle) y `data` (JSON del evento). Avisos sin `id`: `session-expired`
+            (pedir otro ticket) y `feed-error` (reintentar con espera).'
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '422':
+          description: Parámetros o cuerpo inválidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '401':
+          description: Ticket inválido, vencido o ya usado (lo responde master)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetail'
+        '503':
+          description: Demasiados feeds abiertos en la réplica; reintentar tras Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorDetail'
+      security:
+      - feedTicket: []
+    servers:
+    - url: https://melchort.me
+      description: 'Producción (Nginx directo: la HTTP API del gateway no hace streaming)'
+    - url: http://127.0.0.1:8001
+      description: Local (master-1)
 components:
   schemas:
     BidList:
@@ -1174,6 +1265,25 @@ components:
       - unit
       title: DemandItem
       description: Demanda de una ciudad dentro de un evento demand-set.
+    FeedTicketOut:
+      properties:
+        ticket:
+          type: string
+          title: Ticket
+        expiresAt:
+          type: string
+          format: date-time
+          title: Expiresat
+        streamUrl:
+          type: string
+          title: Streamurl
+      type: object
+      required:
+      - ticket
+      - expiresAt
+      - streamUrl
+      title: FeedTicketOut
+      description: 'Ticket de un solo uso para abrir el feed: `{streamUrl}?ticket={ticket}`.'
     HTTPValidationError:
       properties:
         detail:
@@ -1967,6 +2077,11 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+    feedTicket:
+      type: apiKey
+      in: query
+      name: ticket
+      description: Ticket de un solo uso de POST /feed/ticket; vence en 30 segundos.
 servers:
 - url: https://api.melchort.me
   description: Producción (API Gateway)
