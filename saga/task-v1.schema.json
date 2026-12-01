@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SagaTaskV1",
+  "type": "object",
+  "required": [
+    "version",
+    "task",
+    "idpk",
+    "cycleId",
+    "role",
+    "closesAt"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "task": {
+      "enum": [
+        "Reservar",
+        "Proponer",
+        "Avisar",
+        "Verificar",
+        "RevisarPlazo",
+        "Aceptar",
+        "Reconciliar",
+        "Cancelar",
+        "Compensar",
+        "Resultado",
+        "Transicion"
+      ]
+    },
+    "idpk": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "cycleId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "role": {
+      "enum": [
+        "seller",
+        "buyer"
+      ]
+    },
+    "closesAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "operationKeys": {
+      "type": "object",
+      "properties": {
+        "propose": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "accept": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "cancel": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "quantity": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "amount": {
+      "type": "number",
+      "minimum": 0
+    },
+    "pricePerEnergy": {
+      "type": "number",
+      "minimum": 0
+    },
+    "swapId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "bidIdpk": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "task": {
+            "const": "Reservar"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "bidIdpk"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task": {
+            "const": "Proponer"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "operationKeys",
+          "taskToken",
+          "expiresAt",
+          "give",
+          "take",
+          "memo"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task": {
+            "const": "Aceptar"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "operationKeys",
+          "taskToken",
+          "expiresAt",
+          "swapId"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task": {
+            "const": "Cancelar"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "operationKeys",
+          "swapId"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task": {
+            "const": "Reconciliar"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "swapId"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task": {
+            "const": "Verificar"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "swapToken",
+          "swapId",
+          "seller",
+          "quantity",
+          "amount",
+          "pricePerEnergy",
+          "offerId"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task": {
+            "const": "RevisarPlazo"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "expiresAt"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task": {
+            "const": "Resultado"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "status"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "task": {
+            "const": "Transicion"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "eventId",
+          "state",
+          "terminal"
+        ]
+      }
+    }
+  ]
+}

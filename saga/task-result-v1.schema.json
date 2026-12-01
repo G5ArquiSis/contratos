@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SagaTaskResultV1",
+  "type": "object",
+  "required": [
+    "version",
+    "idpk",
+    "cycleId",
+    "role",
+    "result"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "idpk": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "result": {
+      "type": "object"
+    }
+  }
+}
