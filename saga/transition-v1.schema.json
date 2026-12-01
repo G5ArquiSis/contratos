@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SagaTransitionV1",
+  "type": "object",
+  "required": [
+    "idpk",
+    "cycleId",
+    "role",
+    "state",
+    "terminal",
+    "eventId"
+  ],
+  "properties": {
+    "idpk": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "enum": [
+        "seller",
+        "buyer"
+      ]
+    },
+    "state": {
+      "type": "string",
+      "maxLength": 64
+    },
+    "terminal": {
+      "type": "boolean"
+    },
+    "eventId": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "cycleId": {
+      "type": "string",
+      "maxLength": 64
+    }
+  }
+}
